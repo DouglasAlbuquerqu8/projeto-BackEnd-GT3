@@ -4,7 +4,7 @@ const usuariosRoutes = express.Router();
 const usuariosController = require('../controllers/UsuariosController')
 
 //CRUD
-usuariosRoutes.get('/v1/user', usuariosController.consultarPorId);
+usuariosRoutes.get('/v1/user/:id', usuariosController.consultarPorId);
 
 usuariosRoutes.post('/v1/user', usuariosController.criar);
 

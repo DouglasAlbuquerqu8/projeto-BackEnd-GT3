@@ -1,6 +1,6 @@
 const express = require('express');
 const categoriaRoutes = express.Router();
-const cgiategoriaController = require('../controllers/CategoriaController')
+const categoriaController = require('../controllers/CategoriaController')
 
 //CRUD
 

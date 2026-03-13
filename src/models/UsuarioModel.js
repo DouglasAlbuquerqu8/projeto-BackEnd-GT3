@@ -22,6 +22,14 @@ class UsuarioModel {
         return await UsuarioBancoModel.create(data);
     }
 
+    //Aqui eu consulto o usuário pelo email, para usar na hora de gerar o token JWT
+    static async consultarPorEmail(email) {
+        // O findOne busca o primeiro resultado que bater com a condição do where
+        const dados = await UsuarioBancoModel.findOne({
+            where: { email: email }
+        });
+    }
+
     // Aqui eu atualizo os dados do usuário no banco
     static async atualizar(id, data) {
         // O update precisa saber o que mudar (data) e de quem mudar (where id)

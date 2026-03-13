@@ -1,5 +1,6 @@
 const UsuarioModel = require('../models/UsuarioModel');
 const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
 
 class UsuariosController {
 
@@ -55,7 +56,7 @@ class UsuariosController {
         // Aqui eu chamo o Model para criar
         await UsuarioModel.criar(dadosParaBanco);
 
-        return response.status(201).send();
+        return response.status(201).send({message: "Usuário criado com sucesso"});
     }
 
     // Atualizar usuário
@@ -95,6 +96,33 @@ class UsuariosController {
 
         // Requisito pede 204 No Content no sucesso
         return response.status(204).send();
+    }
+
+    // Aqui gero o token JWT
+    async gerarToken(request, response) {
+        const { email, password } = request.body;
+
+        // Aqui eu verifico se o email e senha chegaram
+        if (!email || !password) {
+            return response.status(400).json({ message: "Dados incorretos" });
+        }
+        // Aqui eu busco o usuário pelo email
+        const usuario = await UsuarioModel.consultarPorEmail(email);
+        // Vem pra ca se o email não existir     
+        if (!usuario) {
+            return response.status(401).json({ message: "Não autorizado" });
+        }
+        // Aqui eu comparo a senha enviada com o hash do banco
+        const senhaValida = bcrypt.compareSync(password, usuario.password);
+        // Vem pra ca se a senha for inválida
+        if (!senhaValida) {
+            return response.status(401).json({ message: "Não autorizado" });
+        }
+        // Aqui eu gero o token com a chave secreta do .env
+        const token = jwt.sign({ id: usuario.id }, process.env.JWT_CHAVE);
+
+        // Aqui eu retorno o token
+        return response.status(200).json({ token });
     }
 }
 

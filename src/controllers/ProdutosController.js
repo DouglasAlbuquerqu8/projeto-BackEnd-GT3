@@ -1,139 +1,104 @@
-//Aqui crio o controller de produtos
-const ProdutoModel = require('../models/ProdutoModel');
+// Aqui eu importo os modelos do banco de dados (Sequelize)
+const ProdutoBancoModel = require('../models/ProdutoBancoModel');
+const ProdutoBancoImagens = require('../models/ProdutoBancoImagens');
+const ProdutoBancoOpcoes = require('../models/ProdutoBancoOpcoes');
+const { Op } = require('sequelize');
 
 class ProdutosController {
     
-    listar(request, response) {
-            //Aqui eu pego os filtros que o usuário mandou na URL (query params)
-            let { limit = 12, page = 1, match, fields, category_ids, "price-range": priceRange } = request.query;
+    // Aqui eu pego todos os produtos do banco, com filtros e página
+    async listar(request, response) {
+        let { limit = 12, page = 1, match } = request.query;
 
-            //Aqui eu transformo o limite e a página em números inteiros
-            limit = parseInt(limit);
-            page = parseInt(page);
+        limit = parseInt(limit);
+        page = parseInt(page);
 
-            //Aqui eu pego a lista original de produtos do meu Model (faço uma cópia para não mexer na original)
-            let dados = [...ProdutoModel.lista];
-
-            //Aqui eu verifico se o usuário quer filtrar por termo (nome ou descrição)
-            if (match) {
-                dados = dados.filter(produto => 
-                    produto.name.toLowerCase().includes(match.toLowerCase()) || 
-                    produto.description.toLowerCase().includes(match.toLowerCase())
-                );
-            }
-
-            //Aqui eu verifico se o usuário quer filtrar por categorias específicas
-            if (category_ids) {
-                const cats = category_ids.split(",").map(Number);
-                dados = dados.filter(p => p.category_ids.some(id => cats.includes(id)));
-            }
-
-            //Aqui eu verifico se o usuário definiu uma faixa de preço (ex: 100-200)
-            if (priceRange) {
-                const [min, max] = priceRange.split("-").map(Number);
-                dados = dados.filter(p => p.price >= min && p.price <= max);
-            }
-
-            //Aqui eu guardo o total de itens encontrados antes de fazer a paginação
-            const total = dados.length;
-
-            //Aqui eu faço a lógica de paginação, se o limite não for -1 (que significa buscar tudo)
-            if (limit !== -1) {
-                const start = (page - 1) * limit;
-                dados = dados.slice(start, start + limit);
-            } else {
-                page = 1;
-            }
-
-            //Aqui eu verifico se o usuário quer receber apenas alguns campos específicos do produto
-            if (fields) {
-                const f = fields.split(",");
-                dados = dados.map(p => {
-                    let novo = {};
-                    f.forEach(c => novo[c] = p[c]);
-                    return novo;
-                });
-            }
-
-            //Aqui eu retorno os dados filtrados com o status 200 (OK)
-            return response.status(200).json({ data: dados, total, limit, page });
+        // Aqui eu vejo se tem algum termo de busca para filtrar o nome
+        let where = {};
+        if (match) {
+            where = { name: { [Op.like]: `%${match}%` } };
         }
-        consultarPorId(request, response) {
-        // Aqui eu pego o ID que veio na URL da requisição (o ":id")
+
+        // Aqui eu busco no banco, trazendo junto as imagens e opções
+        const { rows, count } = await ProdutoBancoModel.findAndCountAll({
+            where,
+            include: [ProdutoBancoImagens, ProdutoBancoOpcoes],
+            limit: limit === -1 ? null : limit,
+            offset: limit === -1 ? 0 : (page - 1) * limit
+        });
+
+        // Aqui eu devolvo o que achei
+        return response.status(200).json({ data: rows, total: count, limit, page });
+    }
+
+    // Aqui eu busco um produto só, pelo ID que vem na URL
+    async consultarPorId(request, response) {
         const id = request.params.id;
+        
+        // Aqui eu procuro no banco pelo ID
+        const produto = await ProdutoBancoModel.findByPk(id, {
+            include: [ProdutoBancoImagens, ProdutoBancoOpcoes]
+        });
 
-        // Aqui eu peço para o Model buscar o produto que tem esse ID
-        const produtoAchado = ProdutoModel.consultaPorId(id);
-
-        // Aqui eu verifico se o produto não existe (o Model retornou vazio)
-        if (!produtoAchado) {
-            // Se não existir, eu mando o erro 404 Not Found conforme o requisito
+        // Se não achar nada, mando o erro 404
+        if (!produto) {
             return response.status(404).json({ message: "Produto não encontrado" });
         }
 
-        // Aqui, se ele achou, eu mando o produto completo com o status 200 OK
-        // Esse objeto "produtoAchado" já terá o id, name, images, options, etc.
-        return response.status(200).json(produtoAchado);
+        // Se achar, devolvo o produto
+        return response.status(200).json(produto);
     }
 
-    criar(request, response) {
-        // Aqui eu pego todos os dados do produto que o usuário enviou no corpo da requisição
+    // Aqui eu crio um produto novo no banco
+    async criar(request, response) {
         const body = request.body;
 
-        // Aqui eu verifico se os campos obrigatórios (nome, slug e preço) foram enviados
+        // Validação básica se veio o básico
         if (!body.name || !body.slug || !body.price) {
-            // Se estiver faltando algo, eu retorno o status 400 Bad Request
-            return response.status(400).json({ message: "Dados obrigatórios não informados" });
+            return response.status(400).json({ message: "Faltou dado obrigatório" });
         }
 
-        // Aqui eu preparo as imagens, dando um ID para cada uma delas
-        if (body.images) {
-            body.images = body.images.map((img, index) => {
-                return { id: index + 1, ...img };
-            });
-        }
+        // Aqui eu salvo no MySQL
+        const produto = await ProdutoBancoModel.create(body);
 
-        // Aqui eu preparo as opções, dando um ID para cada uma delas também
-        if (body.options) {
-            body.options = body.options.map((opt, index) => {
-                return { id: index + 1, ...opt };
-            });
-        }
-
-        // Aqui eu chamo o Model para salvar o produto e ele me devolve o produto já com o ID principal
-        const produtoCriado = ProdutoModel.criar(body);
-
-        // Aqui eu retorno o produto completo com o status 201 Created
-        return response.status(201).json(produtoCriado);
+        // Devolvo o produto salvo
+        return response.status(201).json(produto);
     }
  
-    atualizar(request, response) {
-        //Aqui eu pego o ID da URL, ou seja, do produto que a pessoa quer atualizar
+    // Aqui eu mudo os dados de um produto que já existe
+    async atualizar(request, response) {
         const id = request.params.id;
-        //Aqui eu pego o body da requisição, ou seja, os dados que a pessoa quer atualizar
         const body = request.body;
-        //Aqui eu verifico se o produto existe, se não existir ele retorna 404
-        const produtoExistente = ProdutoModel.consultaPorId(id);
-        if (!produtoExistente) {
-            return response.status(404).json({message: "Produto não encontrado"});
+
+        // Aqui eu dou o update na tabela
+        const [atualizou] = await ProdutoBancoModel.update(body, {
+            where: { id: id }
+        });
+
+        // Se não mudar nada, é porque não achou o ID
+        if (atualizou === 0) {
+            return response.status(404).json({ message: "Produto não encontrado" });
         }
-        //Aqui se o produto existir ele atualiza o produto e retorna 204 (No Content)
-        ProdutoModel.atualizar(id, body);
+
+        // Retorno vazio conforme o combinado
         return response.status(204).send();
     }
     
-
-    deletar(request, response) {
-        //Aqui eu pego o ID da URL, ou seja, do produto que a pessoa quer apagar
+    // Aqui eu apago o produto do banco
+    async deletar(request, response) {
         const id = request.params.id;
-        //Aqui eu verifico se o produto existe, se não existir ele retorna 404
-        const produtoExistente = ProdutoModel.consultaPorId(id);
 
-        if (!produtoExistente) {
-            return response.status(404).json({message: "Produto não encontrado"});
+        // Aqui eu dou o comando de apagar
+        const deletou = await ProdutoBancoModel.destroy({
+            where: { id: id }
+        });
+
+        // Se não deletou nada, não achou o produto
+        if (deletou === 0) {
+            return response.status(404).json({ message: "Produto não encontrado" });
         }
-        //Aqui se o produto existir ele deleta o produto e retorna 204 (No Content)
-        ProdutoModel.deletar(id);
+
+        // Retorno vazio
         return response.status(204).send();
     }
 }

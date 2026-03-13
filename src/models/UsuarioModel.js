@@ -28,6 +28,7 @@ class UsuarioModel {
         const dados = await UsuarioBancoModel.findOne({
             where: { email: email }
         });
+        return dados;
     }
 
     // Aqui eu atualizo os dados do usuário no banco

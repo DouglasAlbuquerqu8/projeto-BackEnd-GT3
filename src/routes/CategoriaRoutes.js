@@ -1,6 +1,8 @@
 const express = require('express');
 const categoriaRoutes = express.Router();
 const categoriaController = require('../controllers/CategoriaController')
+const authMiddleware = require('../middleware/auth');
+
 
 //CRUD
 
@@ -8,10 +10,11 @@ categoriaRoutes.get('/v1/category/search', categoriaController.listar);
 
 categoriaRoutes.get('/v1/category/:id', categoriaController.consultarPorId);
 
-categoriaRoutes.post('/v1/category', categoriaController.criar);
+categoriaRoutes.post('/v1/category', authMiddleware, categoriaController.criar);
 
-categoriaRoutes.put('/v1/category/:id', categoriaController.atualizar);  
+categoriaRoutes.put('/v1/category/:id', authMiddleware, categoriaController.atualizar);
 
-categoriaRoutes.delete('/v1/category/:id', categoriaController.deletar);
+categoriaRoutes.delete('/v1/category/:id', authMiddleware, categoriaController.deletar);
 
 module.exports = categoriaRoutes;
+
